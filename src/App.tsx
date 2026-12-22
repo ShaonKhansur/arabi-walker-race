@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import Phaser from 'phaser';
 import { PhaserGame } from './game/PhaserGame';
-import { GameMode, GameStateUpdate, GameScene } from './game/GameScene';
+import { GameMode, GameStateUpdate, GameScene, GameOverResult } from './game/GameScene';
 import { HUDOverlay } from './components/HUDOverlay';
 import { ModeSelectModal } from './components/ModeSelectModal';
 import { GameOverModal } from './components/GameOverModal';
@@ -16,9 +16,15 @@ export const App: React.FC = () => {
   const [isModeModalOpen, setIsModeModalOpen] = useState<boolean>(true); // Open on first load
   const [hasGameStarted, setHasGameStarted] = useState<boolean>(false);
   const [isGameOverModalOpen, setIsGameOverModalOpen] = useState<boolean>(false);
-  const [gameOverWinner, setGameOverWinner] = useState<'player' | 'arabi'>('player');
-  const [lastScore, setLastScore] = useState<number>(0);
-  const [lastDistance, setLastDistance] = useState<number>(0);
+  const [gameOverResult, setGameOverResult] = useState<GameOverResult>({
+    score: 0,
+    distance: 0,
+    winner: 'player',
+    dodges: 0,
+    maxCombo: 0,
+    powerUps: 0,
+    arabiBoost: 0,
+  });
   const [highScore, setHighScore] = useState<number>(0);
   const [isNewHigh, setIsNewHigh] = useState<boolean>(false);
 
@@ -64,17 +70,15 @@ export const App: React.FC = () => {
     }
   }, []);
 
-  const handleGameOver = (finalScore: number, finalDistance: number, winner: 'player' | 'arabi' = 'player') => {
-    setLastScore(finalScore);
-    setLastDistance(finalDistance);
-    setGameOverWinner(winner);
+  const handleGameOver = (result: GameOverResult) => {
+    setGameOverResult(result);
 
-    if (finalScore > highScoreRef.current) {
-      highScoreRef.current = finalScore;
-      setHighScore(finalScore);
+    if (result.score > highScoreRef.current) {
+      highScoreRef.current = result.score;
+      setHighScore(result.score);
       setIsNewHigh(true);
       try {
-        localStorage.setItem('arabi_walker_high_score', finalScore.toString());
+        localStorage.setItem('arabi_walker_high_score', result.score.toString());
       } catch {
         // ignore
       }
@@ -89,14 +93,14 @@ export const App: React.FC = () => {
   // Global event listener fallback to guarantee game-over modal always triggers
   useEffect(() => {
     const onGameOverEvent = (e: Event) => {
-      const detail = (e as CustomEvent<{ score: number; distance: number; winner: 'player' | 'arabi' }>).detail;
+      const detail = (e as CustomEvent<GameOverResult>).detail;
       if (detail) {
-        handleGameOver(detail.score, detail.distance, detail.winner);
+        handleGameOver(detail);
       }
     };
     window.addEventListener('arabi-game-over', onGameOverEvent);
     return () => window.removeEventListener('arabi-game-over', onGameOverEvent);
-  }, [highScore]);
+  }, []);
 
   const handleStateUpdate = (newState: GameStateUpdate) => {
     setGameState((prev) => ({
@@ -245,10 +249,8 @@ export const App: React.FC = () => {
       {/* Game Over Modal */}
       {isGameOverModalOpen && (
         <GameOverModal
-          winner={gameOverWinner}
+          result={gameOverResult}
           mode={mode}
-          score={lastScore}
-          distance={lastDistance}
           highScore={highScore}
           isNewHigh={isNewHigh}
           onRestart={handleRestart}

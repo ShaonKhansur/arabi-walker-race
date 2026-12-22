@@ -1,7 +1,8 @@
 import Phaser from 'phaser';
 import { SoundManager } from './SoundManager';
+import { CHARACTER_CONFIGS, GAME_WORLD, GameMode } from './gameConfig';
 
-export type GameMode = 'araf' | 'adiba' | 'anam';
+export type { GameMode };
 export type PlayerSpeedStatus = 'normal' | 'slow' | 'boost';
 
 export interface GameStateUpdate {
@@ -15,8 +16,22 @@ export interface GameStateUpdate {
   speech: { character: 'anam' | 'araf' | 'adiba' | 'arabi'; text: string; id: number } | null;
 }
 
+export interface GameOverResult {
+  score: number;
+  distance: number;
+  winner: 'player' | 'arabi';
+  dodges: number;
+  maxCombo: number;
+  powerUps: number;
+  arabiBoost: number;
+}
+
 export class GameScene extends Phaser.Scene {
   private bg!: Phaser.GameObjects.TileSprite;
+  private floorParallax!: Phaser.GameObjects.TileSprite;
+  private speedLinesContainer!: Phaser.GameObjects.Container;
+  private speedLines: Phaser.GameObjects.Rectangle[] = [];
+
   private player!: Phaser.Physics.Arcade.Sprite; // The Player (Araf, Adiba, or Anam)
   private arabi!: Phaser.GameObjects.Sprite; // Arabi ahead in walker
 
@@ -29,30 +44,38 @@ export class GameScene extends Phaser.Scene {
   private arabiBoostGfx!: Phaser.GameObjects.Graphics;
   private arabiBoostLabel!: Phaser.GameObjects.Text;
 
+  // Physics groups
+  private ground!: Phaser.GameObjects.Rectangle;
   private thrownToys!: Phaser.Physics.Arcade.Group; // Toys Arabi flings backward
   private milkBottles!: Phaser.Physics.Arcade.Group; // Floating milk bottles Arabi drinks
+  private powerUps!: Phaser.Physics.Arcade.Group; // Floating Chocolate/Star speed power-ups for player
 
   private gameMode: GameMode = 'araf';
   private score: number = 0;
   private totalRunDistance: number = 0;
   private arabiBoost: number = 0; // 0 to 100% — ONLY increases on milk hit!
   private comboCount: number = 0;
+  private maxCombo: number = 0;
+  private totalDodges: number = 0;
+  private totalPowerUps: number = 0;
 
   private isGameOver: boolean = false;
   private hasNotifiedGameOver: boolean = false;
   private isGameStarted: boolean = false;
+  private isTelegraphingThrow: boolean = false;
 
   // Frame-driven state timers (never broken by tweens!)
   private stumbleTimer: number = 0; // >0 = player slowed down & recovering from hit
   private catchUpTimer: number = 0; // >0 = player speed-up surge to catch Arabi
   private invulnerableTimer: number = 0; // >0 = brief hit protection
-  private pendingDashPx: number = 0; // Smooth forward surge on clean dodge
+  private pendingDashPx: number = 0; // Smooth forward surge on clean dodge / power-up
   private pendingKnockbackPx: number = 0; // Smooth knockback on hit
   private lastJumpTime: number = 0;
 
   private playerScaleTween?: Phaser.Tweens.Tween;
   private toyTimerEvent?: Phaser.Time.TimerEvent;
   private milkTimerEvent?: Phaser.Time.TimerEvent;
+  private powerUpTimerEvent?: Phaser.Time.TimerEvent;
 
   private jumpCount: number = 0;
   private maxJumps: number = 2; // double hop!
@@ -61,60 +84,14 @@ export class GameScene extends Phaser.Scene {
   private speechCounter: number = 0;
   private dustTimer: number = 0;
   private onStateUpdate?: (state: GameStateUpdate) => void;
-  private onGameOver?: (score: number, distance: number, winner: 'player' | 'arabi') => void;
+  private onGameOver?: (result: GameOverResult) => void;
 
   private floorY: number = 645;
   private emitterDust?: Phaser.GameObjects.Particles.ParticleEmitter;
   private emitterStars?: Phaser.GameObjects.Particles.ParticleEmitter;
 
   public get characterConfig() {
-    switch (this.gameMode) {
-      case 'araf': // 5yo boy - Easy & Fun
-        return {
-          baseSpeed: 285,
-          baseAdvance: 17, // Steady base chase speed (px/s)
-          dodgeLeap: 62, // Smooth forward surge per clean jump
-          catchUpAdvance: 56, // Extra advance (px/s) during speed-up recovery
-          toyInterval: 2900,
-          milkInterval: 4800, // 10 bottles = ~48s
-          milkBoostAmount: 10,
-          jumpPower: -620,
-          stumbleDuration: 0.75,
-          stumbleBack: 68,
-          scale: 0.52,
-          originY: 396 / 420,
-        };
-      case 'adiba': // 9yo sister - Medium
-        return {
-          baseSpeed: 330,
-          baseAdvance: 19,
-          dodgeLeap: 58,
-          catchUpAdvance: 62,
-          toyInterval: 2450,
-          milkInterval: 4200, // 10 bottles = ~42s
-          milkBoostAmount: 10,
-          jumpPower: -605,
-          stumbleDuration: 0.80,
-          stumbleBack: 78,
-          scale: 0.55,
-          originY: 430 / 450,
-        };
-      case 'anam': // 13yo brother - Challenge
-        return {
-          baseSpeed: 375,
-          baseAdvance: 21,
-          dodgeLeap: 55,
-          catchUpAdvance: 68,
-          toyInterval: 2050,
-          milkInterval: 3700, // 10 bottles = ~37s
-          milkBoostAmount: 10,
-          jumpPower: -595,
-          stumbleDuration: 0.85,
-          stumbleBack: 88,
-          scale: 0.60,
-          originY: 460 / 480,
-        };
-    }
+    return CHARACTER_CONFIGS[this.gameMode];
   }
 
   private get playerBaseScale(): number {
@@ -160,7 +137,7 @@ export class GameScene extends Phaser.Scene {
 
   public setCallbacks(
     onStateUpdate: (state: GameStateUpdate) => void,
-    onGameOver: (score: number, distance: number, winner: 'player' | 'arabi') => void
+    onGameOver: (result: GameOverResult) => void
   ) {
     this.onStateUpdate = onStateUpdate;
     this.onGameOver = onGameOver;
@@ -170,7 +147,7 @@ export class GameScene extends Phaser.Scene {
     mode?: GameMode;
     autoStart?: boolean;
     onStateUpdate?: (state: GameStateUpdate) => void;
-    onGameOver?: (score: number, distance: number, winner: 'player' | 'arabi') => void;
+    onGameOver?: (result: GameOverResult) => void;
   }) {
     if (data?.mode) this.gameMode = data.mode;
     if (data?.onStateUpdate) this.onStateUpdate = data.onStateUpdate;
@@ -180,10 +157,14 @@ export class GameScene extends Phaser.Scene {
     this.totalRunDistance = 0;
     this.arabiBoost = 0;
     this.comboCount = 0;
+    this.maxCombo = 0;
+    this.totalDodges = 0;
+    this.totalPowerUps = 0;
     this.baseSpeed = this.characterConfig.baseSpeed;
     this.currentSpeed = this.baseSpeed;
     this.isGameOver = false;
     this.hasNotifiedGameOver = false;
+    this.isTelegraphingThrow = false;
     this.stumbleTimer = 0;
     this.catchUpTimer = 0;
     this.invulnerableTimer = 0;
@@ -229,10 +210,53 @@ export class GameScene extends Phaser.Scene {
     this.load.image('item-milk', '/assets/sprites/item-milk.png');
   }
 
+  private createProceduralTextures() {
+    // 1. Sparkle Star particle texture
+    if (!this.textures.exists('sparkle-star')) {
+      const starGfx = this.make.graphics({ x: 0, y: 0 });
+      starGfx.fillStyle(0xfde047, 1);
+      starGfx.fillCircle(5, 5, 5);
+      starGfx.generateTexture('sparkle-star', 10, 10);
+      starGfx.destroy();
+    }
+
+    // 2. Subtle foreground floor parallax planks/sheen texture
+    if (!this.textures.exists('floor-parallax-strip')) {
+      const floorGfx = this.make.graphics({ x: 0, y: 0 });
+      floorGfx.fillStyle(0xffffff, 0.06);
+      floorGfx.fillRoundedRect(10, 6, 90, 6, 3);
+      floorGfx.fillStyle(0xffffff, 0.04);
+      floorGfx.fillRoundedRect(140, 22, 110, 5, 2.5);
+      floorGfx.fillStyle(0x000000, 0.08);
+      floorGfx.fillRect(0, 0, 280, 2);
+      floorGfx.generateTexture('floor-parallax-strip', 280, 38);
+      floorGfx.destroy();
+    }
+
+    // 3. Glowing Golden Star/Turbo Power-Up texture for the Player
+    if (!this.textures.exists('item-powerup')) {
+      const g = this.make.graphics({ x: 0, y: 0 });
+      // Outer golden halo
+      g.fillStyle(0xfacc15, 0.28);
+      g.fillCircle(32, 32, 30);
+      // Inner badge circle
+      g.fillStyle(0xf59e0b, 1);
+      g.lineStyle(3, 0xfef08a, 1);
+      g.fillCircle(32, 32, 22);
+      g.strokeCircle(32, 32, 22);
+      // Lightning / Star core
+      g.fillStyle(0xffffff, 1);
+      g.fillTriangle(35, 16, 22, 34, 33, 34);
+      g.fillTriangle(29, 48, 42, 30, 31, 30);
+      g.generateTexture('item-powerup', 64, 64);
+      g.destroy();
+    }
+  }
+
   private applyPlayerHitbox() {
     if (!this.player || !this.player.body) return;
     const playerBody = this.player.body as Phaser.Physics.Arcade.Body;
-    // Slightly forgiving hitbox so grazing empty air doesn't trigger unfair hits
+    // Forgiving hitbox so grazing empty air doesn't trigger unfair hits
     if (this.gameMode === 'araf') {
       playerBody.setSize(145, 290);
       playerBody.setOffset(88, 396 - 290);
@@ -247,19 +271,47 @@ export class GameScene extends Phaser.Scene {
 
   public create() {
     const { width, height } = this.scale;
+    this.createProceduralTextures();
 
-    // 1. Scrolling background
+    // Reset camera zoom cleanly
+    this.cameras.main.setZoom(1);
+
+    // 1. Scrolling background + faster foreground floor parallax strip
     this.bg = this.add.tileSprite(0, 0, width, height, 'home-bg');
     this.bg.setOrigin(0, 0);
     this.bg.setDisplaySize(width, height);
 
     this.floorY = height - 75; // 645 on 720 canvas
 
-    // 2. Physics groups
+    this.floorParallax = this.add.tileSprite(0, this.floorY + 2, width, 44, 'floor-parallax-strip');
+    this.floorParallax.setOrigin(0, 0);
+
+    // 2. Speed Lines overlay (visible during ⚡ Speed Up / Turbo Sprint!)
+    this.speedLinesContainer = this.add.container(0, 0);
+    this.speedLinesContainer.setDepth(50);
+    this.speedLinesContainer.setAlpha(0);
+    this.speedLines = [];
+    for (let i = 0; i < 8; i++) {
+      const lineY = 90 + i * 72 + Phaser.Math.Between(-15, 15);
+      const lineW = Phaser.Math.Between(90, 220);
+      const line = this.add.rectangle(
+        Phaser.Math.Between(0, width),
+        lineY,
+        lineW,
+        3,
+        0xfef08a,
+        0.55
+      );
+      this.speedLines.push(line);
+      this.speedLinesContainer.add(line);
+    }
+
+    // 3. Physics groups
     this.thrownToys = this.physics.add.group();
     this.milkBottles = this.physics.add.group();
+    this.powerUps = this.physics.add.group();
 
-    // 3. Register 6-frame animations if not already created
+    // 4. Register 6-frame animations if not already created
     if (!this.anims.exists('arabi-roll')) {
       this.anims.create({
         key: 'arabi-roll',
@@ -268,7 +320,6 @@ export class GameScene extends Phaser.Scene {
         repeat: -1
       });
     }
-
     if (!this.anims.exists('araf-run')) {
       this.anims.create({
         key: 'araf-run',
@@ -277,7 +328,6 @@ export class GameScene extends Phaser.Scene {
         repeat: -1
       });
     }
-
     if (!this.anims.exists('adiba-run')) {
       this.anims.create({
         key: 'adiba-run',
@@ -286,7 +336,6 @@ export class GameScene extends Phaser.Scene {
         repeat: -1
       });
     }
-
     if (!this.anims.exists('anam-run')) {
       this.anims.create({
         key: 'anam-run',
@@ -296,9 +345,9 @@ export class GameScene extends Phaser.Scene {
       });
     }
 
-    // 4. Contact Shadows
-    const startPlayerX = width * 0.22;
-    const startArabiX = width * 0.76;
+    // 5. Contact Shadows
+    const startPlayerX = width * GAME_WORLD.PLAYER_START_X_RATIO;
+    const startArabiX = width * GAME_WORLD.ARABI_START_X_RATIO;
 
     this.playerShadow = this.add.image(startPlayerX, this.floorY + 4, 'character-shadow');
     const shadowScaleX = this.gameMode === 'anam' ? 0.90 : this.gameMode === 'adiba' ? 0.82 : 0.75;
@@ -311,7 +360,7 @@ export class GameScene extends Phaser.Scene {
     this.arabiShadow.setOrigin(0.5, 0.5);
     this.arabiShadow.setAlpha(0.65);
 
-    // 5. The Player (Araf, Adiba, or Anam)
+    // 6. The Player (Araf, Adiba, or Anam)
     const cfg = this.characterConfig;
     const playerSheet =
       this.gameMode === 'araf'
@@ -336,13 +385,13 @@ export class GameScene extends Phaser.Scene {
     playerBody.setCollideWorldBounds(true);
     this.applyPlayerHitbox();
 
-    // 6. Arabi (Ahead in Walker)
+    // 7. Arabi (Ahead in Walker)
     this.arabi = this.add.sprite(startArabiX, this.floorY, 'arabi-sheet');
     this.arabi.setScale(this.arabiScale);
     this.arabi.setOrigin(0.5, 438 / 460);
     this.arabi.play('arabi-roll');
 
-    // 7. Floating Boost Bar Directly Above Arabi's Head
+    // 8. Floating Boost Bar Directly Above Arabi's Head
     this.arabiBoostContainer = this.add.container(this.arabi.x, this.floorY - 165);
 
     this.arabiBoostBg = this.add.graphics();
@@ -362,10 +411,10 @@ export class GameScene extends Phaser.Scene {
 
     this.arabiBoostContainer.add([this.arabiBoostBg, this.arabiBoostGfx, this.arabiBoostLabel]);
 
-    // 8. Floor collider for player (aligned exactly with floorY)
-    const ground = this.add.rectangle(width / 2, this.floorY + 10, width, 20, 0x000000, 0);
-    this.physics.add.existing(ground, true);
-    this.physics.add.collider(this.player, ground, () => {
+    // 9. Floor collider for player AND thrown toys (so balls bounce & tossed toys land realistically!)
+    this.ground = this.add.rectangle(width / 2, this.floorY + 10, width, 20, 0x000000, 0);
+    this.physics.add.existing(this.ground, true);
+    this.physics.add.collider(this.player, this.ground, () => {
       if (this.player.body && (this.player.body as Phaser.Physics.Arcade.Body).blocked.down) {
         if (this.jumpCount > 0) {
           this.jumpCount = 0;
@@ -374,10 +423,35 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    // 9. Collisions: Player hits thrown toys!
-    this.physics.add.overlap(this.player, this.thrownToys, this.handlePlayerHitToy, undefined, this);
+    // Realistic toy landing & bounce on floor!
+    this.physics.add.collider(this.thrownToys, this.ground, (toyObj) => {
+      const toy = toyObj as Phaser.Physics.Arcade.Sprite;
+      const landed = toy.getData('landed');
+      const toyType = toy.getData('toyType') as string;
+      if (!landed) {
+        toy.setData('landed', true);
+        if (this.emitterDust) {
+          this.emitterDust.explode(4, toy.x, this.floorY - 2);
+        }
+        if (toyType === 'obstacle-cushion') {
+          // Soft cushion squish on landing
+          this.tweens.add({
+            targets: toy,
+            scaleY: 0.68,
+            scaleX: 1.02,
+            duration: 90,
+            yoyo: true,
+            ease: 'Quad.easeOut'
+          });
+        }
+      }
+    });
 
-    // 9b. Catch Zone: Player touches Arabi's walker to catch her!
+    // 10. Overlaps: Player hits thrown toys OR grabs floating power-ups!
+    this.physics.add.overlap(this.player, this.thrownToys, this.handlePlayerHitToy, undefined, this);
+    this.physics.add.overlap(this.player, this.powerUps, this.handlePlayerGrabPowerUp, undefined, this);
+
+    // 10b. Catch Zone: Player touches Arabi's walker to catch her!
     const arabiCatchZone = this.add.zone(this.arabi.x - 25, this.floorY - 60, 90, 160);
     this.physics.add.existing(arabiCatchZone, true);
     this.physics.add.overlap(this.player, arabiCatchZone, () => {
@@ -386,13 +460,13 @@ export class GameScene extends Phaser.Scene {
       }
     });
 
-    // 10. Keyboard Controls (Touch/Mouse pointer taps are handled cleanly in React App.tsx to avoid double-firing!)
+    // 11. Keyboard Controls (Touch/Mouse pointer taps are handled cleanly in React App.tsx)
     if (this.input.keyboard) {
       this.input.keyboard.on('keydown-SPACE', this.playerJump, this);
       this.input.keyboard.on('keydown-UP', this.playerJump, this);
     }
 
-    // 11. Particles
+    // 12. Particles
     this.emitterDust = this.add.particles(0, 0, 'dust-puff', {
       lifespan: { min: 250, max: 400 },
       speedX: { min: -140, max: -40 },
@@ -401,14 +475,6 @@ export class GameScene extends Phaser.Scene {
       alpha: { start: 0.75, end: 0 },
       emitting: false
     });
-
-    if (!this.textures.exists('sparkle-star')) {
-      const starGfx = this.make.graphics({ x: 0, y: 0 });
-      starGfx.fillStyle(0xfde047, 1);
-      starGfx.fillCircle(5, 5, 5);
-      starGfx.generateTexture('sparkle-star', 10, 10);
-      starGfx.destroy();
-    }
 
     this.emitterStars = this.add.particles(0, 0, 'sparkle-star', {
       lifespan: 600,
@@ -440,7 +506,7 @@ export class GameScene extends Phaser.Scene {
     if (!this.onStateUpdate) return;
     const gapMeters =
       this.arabi && this.player
-        ? Math.max(0, Math.round((this.arabi.x - this.player.x - 70) / 30))
+        ? Math.max(0, Math.round((this.arabi.x - this.player.x - GAME_WORLD.CATCH_GAP_PX) / 30))
         : 20;
     this.onStateUpdate({
       score: Math.floor(this.score),
@@ -470,6 +536,7 @@ export class GameScene extends Phaser.Scene {
     if (this.arabi?.anims) this.arabi.anims.pause();
     if (this.toyTimerEvent) this.toyTimerEvent.paused = true;
     if (this.milkTimerEvent) this.milkTimerEvent.paused = true;
+    if (this.powerUpTimerEvent) this.powerUpTimerEvent.paused = true;
     SoundManager.getInstance().stopBGM();
   }
 
@@ -481,6 +548,7 @@ export class GameScene extends Phaser.Scene {
     if (this.arabi?.anims) this.arabi.anims.resume();
     if (this.toyTimerEvent) this.toyTimerEvent.paused = false;
     if (this.milkTimerEvent) this.milkTimerEvent.paused = false;
+    if (this.powerUpTimerEvent) this.powerUpTimerEvent.paused = false;
     SoundManager.getInstance().ensureContext();
     SoundManager.getInstance().startBGM();
   }
@@ -491,20 +559,29 @@ export class GameScene extends Phaser.Scene {
 
     const cfg = this.characterConfig;
 
-    // Arabi flings a toy backward periodically
+    // 1. Arabi flings a toy backward periodically (with Telegraph + Anti-Unfair Spawner)
     if (this.toyTimerEvent) this.toyTimerEvent.destroy();
     this.toyTimerEvent = this.time.addEvent({
       delay: cfg.toyInterval,
-      callback: this.flingToyFromArabi,
+      callback: this.tryTelegraphAndFlingToy,
       callbackScope: this,
       loop: true
     });
 
-    // Milk bottle spawns ahead for Arabi
+    // 2. Milk bottle spawns ahead for Arabi
     if (this.milkTimerEvent) this.milkTimerEvent.destroy();
     this.milkTimerEvent = this.time.addEvent({
       delay: cfg.milkInterval,
       callback: this.spawnMilkForArabi,
+      callbackScope: this,
+      loop: true
+    });
+
+    // 3. Floating Turbo Power-Up spawns mid-air for the Player
+    if (this.powerUpTimerEvent) this.powerUpTimerEvent.destroy();
+    this.powerUpTimerEvent = this.time.addEvent({
+      delay: cfg.powerUpInterval,
+      callback: this.spawnPowerUpForPlayer,
       callbackScope: this,
       loop: true
     });
@@ -535,7 +612,7 @@ export class GameScene extends Phaser.Scene {
       const cfg = this.characterConfig;
       pBody.setVelocityY(this.jumpCount === 1 ? cfg.jumpPower : cfg.jumpPower * 0.88);
 
-      // Playful squash & spring (only stop our own scale tween — never touch anything else!)
+      // Playful squash & spring (isolated tween)
       if (this.playerScaleTween) {
         this.playerScaleTween.stop();
       }
@@ -578,45 +655,116 @@ export class GameScene extends Phaser.Scene {
     }
   }
 
-  // Arabi flings a toy backward towards the player!
+  // Anti-Unfair Spawner + 0.35s Telegraph before Arabi flings a toy!
+  private tryTelegraphAndFlingToy() {
+    if (!this.isGameStarted || this.isGameOver || this.isTelegraphingThrow) return;
+
+    // Never spawn an unfair toy while player is recovering from a stumble
+    if (this.stumbleTimer > 0) return;
+
+    // Anti-overlap check: ensure enough reaction distance from the last toy
+    let closestToyX = -999;
+    this.thrownToys.getChildren().forEach((c) => {
+      const s = c as Phaser.GameObjects.Sprite;
+      if (s.x > closestToyX) closestToyX = s.x;
+    });
+    if (this.arabi.x - closestToyX < GAME_WORLD.MIN_TOY_SPACING_PX) {
+      return;
+    }
+
+    this.isTelegraphingThrow = true;
+
+    // Visual wind-up telegraph above Arabi (0.35s warning!)
+    const warn = this.add.text(this.arabi.x - 45, this.arabi.y - 115, '🧸!', {
+      fontFamily: '"Hind Siliguri", sans-serif',
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#fde047',
+      stroke: '#713f12',
+      strokeThickness: 4
+    }).setOrigin(0.5);
+
+    this.tweens.add({
+      targets: warn,
+      y: warn.y - 18,
+      scaleX: 1.25,
+      scaleY: 1.25,
+      duration: GAME_WORLD.TELEGRAPH_DURATION_MS,
+      ease: 'Back.easeOut',
+      onComplete: () => warn.destroy()
+    });
+
+    // Arabi leans/hops excitedly before tossing
+    this.tweens.add({
+      targets: this.arabi,
+      scaleY: this.arabiScale * 1.12,
+      duration: 140,
+      yoyo: true
+    });
+
+    this.time.delayedCall(GAME_WORLD.TELEGRAPH_DURATION_MS, () => {
+      this.isTelegraphingThrow = false;
+      this.flingToyFromArabi();
+    });
+  }
+
+  // Arabi flings a toy backward with realistic per-toy arc/bounce physics!
   private flingToyFromArabi() {
     if (!this.isGameStarted || this.isGameOver) return;
 
+    const cfg = this.characterConfig;
     const toyKeys = ['obstacle-blocks', 'obstacle-ball', 'obstacle-cushion', 'obstacle-pan'];
     const key = toyKeys[Phaser.Math.Between(0, toyKeys.length - 1)];
 
-    // Toy shadow
-    const shadow = this.add.image(this.arabi.x - 20, this.floorY + 4, 'character-shadow');
+    // Toy shadow on the floor
+    const shadow = this.add.image(this.arabi.x - 30, this.floorY + 4, 'character-shadow');
     shadow.setScale(0.55, 0.28);
     shadow.setOrigin(0.5, 0.5);
     shadow.setAlpha(0.42);
 
-    const toy = this.thrownToys.create(this.arabi.x - 20, this.floorY, key) as Phaser.Physics.Arcade.Sprite;
+    // Spawn from Arabi's walker height so it arcs realistically onto the floor!
+    const spawnY = this.floorY - 72;
+    const toy = this.thrownToys.create(this.arabi.x - 30, spawnY, key) as Phaser.Physics.Arcade.Sprite;
     toy.setScale(0.85);
     toy.setOrigin(0.5, 0.96);
 
-    // Forgiving hitbox centered on the toy (removes empty sprite padding)
+    // Forgiving hitbox centered on the visual toy
     const tBody = toy.body as Phaser.Physics.Arcade.Body;
-    const hitW = toy.width * 0.60;
-    const hitH = toy.height * 0.58;
+    const hitW = toy.width * 0.58;
+    const hitH = toy.height * 0.56;
     tBody.setSize(hitW, hitH);
     tBody.setOffset((toy.width - hitW) / 2, toy.height * 0.96 - hitH);
 
-    // Launches horizontally backward towards the player (consistent speed based on baseSpeed)
-    const flingSpeed = this.baseSpeed + (this.gameMode === 'araf' ? 115 : this.gameMode === 'adiba' ? 145 : 175);
+    const flingSpeed = this.baseSpeed + cfg.toyFlingExtra;
     tBody.setVelocityX(-flingSpeed);
-    tBody.setAllowGravity(false);
-    tBody.setImmovable(true);
+    tBody.setAllowGravity(true);
+    tBody.setImmovable(false);
     toy.setData('shadow', shadow);
     toy.setData('dodged', false);
+    toy.setData('landed', false);
+    toy.setData('toyType', key);
 
     if (key === 'obstacle-ball') {
+      // Realistic bouncing rubber ball!
+      tBody.setGravityY(980);
+      tBody.setVelocityY(-180);
+      tBody.setBounce(0, 0.72);
       this.tweens.add({
         targets: toy,
         angle: -360,
-        duration: 800,
+        duration: 750,
         repeat: -1
       });
+    } else if (key === 'obstacle-cushion') {
+      // Soft pillow toss
+      tBody.setGravityY(760);
+      tBody.setVelocityY(-150);
+      tBody.setBounce(0, 0.12);
+    } else {
+      // Blocks / Pan tossed in a crisp arc then slides along the floor
+      tBody.setGravityY(1050);
+      tBody.setVelocityY(-210);
+      tBody.setBounce(0, 0.18);
     }
 
     // Arabi joy giggle when flinging
@@ -638,6 +786,63 @@ export class GameScene extends Phaser.Scene {
     const mBody = milk.body as Phaser.Physics.Arcade.Body;
     mBody.setVelocityX(-this.baseSpeed * 0.95);
     mBody.setAllowGravity(false);
+  }
+
+  // Floating mid-air Turbo Star/Chocolate power-up for the Player to jump & grab!
+  private spawnPowerUpForPlayer() {
+    if (!this.isGameStarted || this.isGameOver) return;
+
+    const { width } = this.scale;
+    const baseY = this.floorY - Phaser.Math.Between(145, 180);
+    const star = this.powerUps.create(width + 40, baseY, 'item-powerup') as Phaser.Physics.Arcade.Sprite;
+    star.setScale(0.92);
+    star.setOrigin(0.5, 0.5);
+    star.setData('baseY', baseY);
+    star.setData('phase', Math.random() * Math.PI * 2);
+
+    const sBody = star.body as Phaser.Physics.Arcade.Body;
+    sBody.setVelocityX(-(this.baseSpeed * 0.95));
+    sBody.setAllowGravity(false);
+  }
+
+  // Player jumps and collects mid-air Turbo Power-Up!
+  private handlePlayerGrabPowerUp(_p: unknown, powerUpObj: unknown) {
+    if (!this.isGameStarted || this.isGameOver) return;
+
+    const star = powerUpObj as Phaser.Physics.Arcade.Sprite;
+    star.destroy();
+
+    const cfg = this.characterConfig;
+    this.totalPowerUps++;
+    this.score += 100;
+
+    // Clear any stumble & ignite Turbo Sprint!
+    this.stumbleTimer = 0;
+    this.pendingKnockbackPx = 0;
+    this.player.clearTint();
+    this.pendingDashPx += cfg.powerUpDash;
+    this.catchUpTimer = Math.max(this.catchUpTimer, cfg.powerUpBoostDuration);
+
+    SoundManager.getInstance().playCollect();
+    if (this.emitterStars) {
+      this.emitterStars.explode(22, this.player.x, this.player.y - 60);
+    }
+
+    this.showFloatingBadge(
+      this.player.x,
+      this.player.y - 145,
+      '⚡ সুপার স্পিড! +১০০ ⭐',
+      '#fde047',
+      '#854d0e'
+    );
+
+    const turboQuote =
+      this.gameMode === 'araf'
+        ? 'ইয়ে! সুপার স্পিড পেয়ে গেছি! 🚀'
+        : this.gameMode === 'adiba'
+        ? 'বাহ! এবার আরাবিকে ধরেই ফেলবো! ⚡'
+        : 'সুপার বুস্ট! রকেট স্পিড অন! 🔥';
+    this.triggerSpeech(this.gameMode, turboQuote);
   }
 
   // Player hits a thrown toy! Phase 1: Slow down & stumble -> Phase 2: Speed up to catch Arabi!
@@ -675,7 +880,7 @@ export class GameScene extends Phaser.Scene {
     if (this.toyTimerEvent) {
       this.toyTimerEvent.reset({
         delay: cfg.toyInterval + 450,
-        callback: this.flingToyFromArabi,
+        callback: this.tryTelegraphAndFlingToy,
         callbackScope: this,
         loop: true
       });
@@ -699,7 +904,7 @@ export class GameScene extends Phaser.Scene {
       color,
       stroke,
       strokeThickness: 4
-    }).setOrigin(0.5);
+    }).setOrigin(0.5).setDepth(60);
 
     this.tweens.add({
       targets: badge,
@@ -761,16 +966,20 @@ export class GameScene extends Phaser.Scene {
     if (this.hasNotifiedGameOver) return;
     this.hasNotifiedGameOver = true;
 
-    const finalScore = Math.floor(this.score);
-    const finalDist = Math.floor(this.totalRunDistance);
+    const result: GameOverResult = {
+      score: Math.floor(this.score),
+      distance: Math.floor(this.totalRunDistance),
+      winner,
+      dodges: this.totalDodges,
+      maxCombo: this.maxCombo,
+      powerUps: this.totalPowerUps,
+      arabiBoost: Math.floor(this.arabiBoost),
+    };
+
     if (this.onGameOver) {
-      this.onGameOver(finalScore, finalDist, winner);
+      this.onGameOver(result);
     } else {
-      window.dispatchEvent(
-        new CustomEvent('arabi-game-over', {
-          detail: { score: finalScore, distance: finalDist, winner }
-        })
-      );
+      window.dispatchEvent(new CustomEvent('arabi-game-over', { detail: result }));
     }
   }
 
@@ -781,9 +990,11 @@ export class GameScene extends Phaser.Scene {
 
     if (this.toyTimerEvent) this.toyTimerEvent.destroy();
     if (this.milkTimerEvent) this.milkTimerEvent.destroy();
+    if (this.powerUpTimerEvent) this.powerUpTimerEvent.destroy();
     this.player.clearTint();
     this.player.setAlpha(1);
     this.player.anims.timeScale = 1;
+    this.speedLinesContainer.setAlpha(0);
 
     SoundManager.getInstance().playFanfare();
     SoundManager.getInstance().stopBGM();
@@ -818,11 +1029,12 @@ export class GameScene extends Phaser.Scene {
 
     if (this.toyTimerEvent) this.toyTimerEvent.destroy();
     if (this.milkTimerEvent) this.milkTimerEvent.destroy();
+    if (this.powerUpTimerEvent) this.powerUpTimerEvent.destroy();
     this.player.clearTint();
     this.player.setAlpha(1);
     this.player.anims.timeScale = 1;
+    this.speedLinesContainer.setAlpha(0);
 
-    // Arabi laughs victoriously!
     SoundManager.getInstance().playGiggle();
     SoundManager.getInstance().playTurbo();
     SoundManager.getInstance().stopBGM();
@@ -867,28 +1079,26 @@ export class GameScene extends Phaser.Scene {
       return;
     }
 
-    const deltaSec = Math.min(delta / 1000, 0.05); // Cap delta for tab-switch safety
+    const deltaSec = Math.min(delta / 1000, 0.05);
     const { width } = this.scale;
-    const minX = width * 0.14;
+    const minX = width * GAME_WORLD.MIN_PLAYER_X_RATIO;
     const cfg = this.characterConfig;
 
     // --- PHASE 1 -> PHASE 2: Stumble Slow-Down transitioning into Comeback Speed-Up ---
     if (this.stumbleTimer > 0) {
       this.stumbleTimer -= deltaSec;
 
-      // Smooth knockback during stumble
       if (this.pendingKnockbackPx > 0) {
-        const stepBack = Math.min(this.pendingKnockbackPx, 160 * deltaSec);
+        const stepBack = Math.min(this.pendingKnockbackPx, 175 * deltaSec);
         this.pendingKnockbackPx -= stepBack;
         this.player.x = Math.max(minX, this.player.x - stepBack);
       }
 
       if (this.stumbleTimer <= 0) {
-        // Stumble finished -> Transition smoothly into Phase 2: Speed Up!
         this.stumbleTimer = 0;
         this.pendingKnockbackPx = 0;
         this.player.clearTint();
-        this.catchUpTimer = 3.2; // 3.2s comeback speed-up!
+        this.catchUpTimer = cfg.catchUpDuration;
         this.player.anims.timeScale = 1.35;
 
         this.showFloatingBadge(
@@ -938,8 +1148,24 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 1. Scroll background
-    this.bg.tilePositionX += this.currentSpeed * deltaSec * 0.7;
+    // 1. Parallax Scrolling (Background + Faster Foreground Floor)
+    this.bg.tilePositionX += this.currentSpeed * deltaSec * 0.68;
+    this.floorParallax.tilePositionX += this.currentSpeed * deltaSec * 1.15;
+
+    // 1b. Dynamic Speed Lines during Speed Up / Turbo Sprint
+    const targetLinesAlpha = this.catchUpTimer > 0 ? 0.85 : 0;
+    this.speedLinesContainer.setAlpha(
+      Phaser.Math.Linear(this.speedLinesContainer.alpha, targetLinesAlpha, deltaSec * 8)
+    );
+    if (this.speedLinesContainer.alpha > 0.02) {
+      for (const line of this.speedLines) {
+        line.x -= this.currentSpeed * 2.6 * deltaSec;
+        if (line.x + line.width < 0) {
+          line.x = width + Phaser.Math.Between(40, 200);
+          line.y = Phaser.Math.Between(80, this.floorY - 60);
+        }
+      }
+    }
 
     // 2. Score & Run Distance
     this.totalRunDistance += (this.currentSpeed * deltaSec) / 10;
@@ -950,21 +1176,23 @@ export class GameScene extends Phaser.Scene {
     if (this.stumbleTimer <= 0) {
       let advanceRate = cfg.baseAdvance;
 
-      // Combo momentum bonus for skillful consecutive dodges
-      advanceRate += Math.min(24, this.comboCount * 4);
+      advanceRate += Math.min(
+        GAME_WORLD.COMBO_ADVANCE_MAX,
+        this.comboCount * GAME_WORLD.COMBO_ADVANCE_PER_STACK
+      );
 
-      // Speed-up recovery surge after stumbling or dodging
       if (this.catchUpTimer > 0) {
         advanceRate += cfg.catchUpAdvance;
       }
 
-      // Gentle rubber-band assist if player fell far behind so Arabi is ALWAYS reachable with good jumps
       const currentGap = this.arabi.x - this.player.x;
-      if (currentGap > 420) {
-        advanceRate += Math.min(35, (currentGap - 420) * 0.12);
+      if (currentGap > GAME_WORLD.RUBBER_BAND_THRESHOLD_PX) {
+        advanceRate += Math.min(
+          GAME_WORLD.RUBBER_BAND_MAX_PX_S,
+          (currentGap - GAME_WORLD.RUBBER_BAND_THRESHOLD_PX) * GAME_WORLD.RUBBER_BAND_FACTOR
+        );
       }
 
-      // Apply smooth dash from clean toy dodges
       let dashStep = 0;
       if (this.pendingDashPx > 0) {
         dashStep = Math.min(this.pendingDashPx, 210 * deltaSec);
@@ -977,8 +1205,14 @@ export class GameScene extends Phaser.Scene {
       );
     }
 
+    // 3b. Dynamic "Final Stretch!" Camera Zoom when within 3m (~180px) of Arabi
+    const liveGap = this.arabi.x - this.player.x;
+    const targetZoom = liveGap < 210 && this.stumbleTimer <= 0 ? 1.045 : 1.0;
+    const newZoom = Phaser.Math.Linear(this.cameras.main.zoom, targetZoom, deltaSec * 3.5);
+    this.cameras.main.setZoom(newZoom);
+
     // 4. Check if Player caught Arabi!
-    if (!this.isGameOver && this.player.x >= this.arabi.x - 72 && this.arabiBoost < 100) {
+    if (!this.isGameOver && this.player.x >= this.arabi.x - GAME_WORLD.CATCH_GAP_PX && this.arabiBoost < 100) {
       this.triggerPlayerCatch();
       return;
     }
@@ -990,6 +1224,18 @@ export class GameScene extends Phaser.Scene {
         this.arabiDrinksMilk(bottle);
       } else if (bottle.x < -100) {
         bottle.destroy();
+      }
+    });
+
+    // 5b. Animate floating Power-Ups (gentle sine bob + clean up)
+    this.powerUps.getChildren().forEach((p) => {
+      const star = p as Phaser.Physics.Arcade.Sprite;
+      const baseY = (star.getData('baseY') as number) || this.floorY - 160;
+      const phase = (star.getData('phase') as number) || 0;
+      star.y = baseY + Math.sin(time * 0.006 + phase) * 12;
+      star.angle = Math.sin(time * 0.004 + phase) * 12;
+      if (star.x < -80) {
+        star.destroy();
       }
     });
 
@@ -1005,7 +1251,6 @@ export class GameScene extends Phaser.Scene {
     }
     this.arabiBoostLabel.setText(`🍼 বুস্ট ${Math.floor(this.arabiBoost)}%`);
 
-    // Urgent pulse when Arabi is close to 100%
     if (this.arabiBoost >= 80) {
       const pulse = 1 + Math.sin(time * 0.015) * 0.06;
       this.arabiBoostContainer.setScale(pulse);
@@ -1021,11 +1266,14 @@ export class GameScene extends Phaser.Scene {
         toy.setData('dodged', true);
 
         if (this.stumbleTimer <= 0) {
+          this.totalDodges++;
           this.comboCount++;
-          const comboBonus = this.comboCount >= 3 ? 15 : 0;
+          if (this.comboCount > this.maxCombo) this.maxCombo = this.comboCount;
+
+          const comboBonus = this.comboCount >= 3 ? 12 : 0;
           this.pendingDashPx += cfg.dodgeLeap + comboBonus;
           this.score += 50 + this.comboCount * 10;
-          this.catchUpTimer = Math.max(this.catchUpTimer, 1.8);
+          this.catchUpTimer = Math.max(this.catchUpTimer, cfg.dodgeBoostDuration);
 
           const badgeText =
             this.comboCount >= 3
@@ -1079,9 +1327,9 @@ export class GameScene extends Phaser.Scene {
     this.arabiShadow.y = this.floorY + 4;
     this.arabi.angle = Math.sin(time * 0.014) * 2.5;
 
-    // 9. Running dust puffs behind player & Arabi wheels
+    // 9. Running dust puffs scaled by live speed!
     this.dustTimer += delta;
-    const dustInterval = this.catchUpTimer > 0 ? 75 : 120;
+    const dustInterval = this.stumbleTimer > 0 ? 220 : this.catchUpTimer > 0 ? 68 : 115;
     if (this.dustTimer > dustInterval) {
       this.dustTimer = 0;
       if (this.emitterDust) {
@@ -1092,12 +1340,16 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 10. Update & clean up thrown toys & their shadows
+    // 10. Update & clean up thrown toys & their altitude-scaled shadows!
     this.thrownToys.getChildren().forEach((child) => {
       const toy = child as Phaser.GameObjects.Sprite;
       const shadow = toy.getData('shadow') as Phaser.GameObjects.Image | undefined;
       if (shadow) {
         shadow.x = toy.x;
+        const toyAlt = Math.max(0, this.floorY - toy.y);
+        const factor = Math.min(1, toyAlt / 180);
+        shadow.setScale(0.55 * (1 - factor * 0.35), 0.28 * (1 - factor * 0.35));
+        shadow.setAlpha(0.45 * (1 - factor * 0.45));
       }
       if (toy.x < -100) {
         if (shadow) shadow.destroy();
@@ -1171,6 +1423,7 @@ export class GameScene extends Phaser.Scene {
   public restartGame(autoStart: boolean = true) {
     if (this.toyTimerEvent) this.toyTimerEvent.destroy();
     if (this.milkTimerEvent) this.milkTimerEvent.destroy();
+    if (this.powerUpTimerEvent) this.powerUpTimerEvent.destroy();
     this.scene.restart({
       mode: this.gameMode,
       autoStart: autoStart,

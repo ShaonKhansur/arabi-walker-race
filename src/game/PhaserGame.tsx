@@ -1,11 +1,11 @@
 import React, { useEffect, useRef } from 'react';
 import Phaser from 'phaser';
-import { GameScene, GameMode, GameStateUpdate } from './GameScene';
+import { GameScene, GameMode, GameStateUpdate, GameOverResult } from './GameScene';
 
 interface PhaserGameProps {
   mode: GameMode;
   onStateUpdate: (state: GameStateUpdate) => void;
-  onGameOver: (score: number, distance: number, winner: 'player' | 'arabi') => void;
+  onGameOver: (result: GameOverResult) => void;
   gameRef: React.MutableRefObject<Phaser.Game | null>;
 }
 
@@ -21,8 +21,8 @@ export const PhaserGame: React.FC<PhaserGameProps> = ({ mode, onStateUpdate, onG
     onStateUpdateRef.current?.(state);
   };
 
-  const stableGameOver = (score: number, distance: number, winner: 'player' | 'arabi') => {
-    onGameOverRef.current?.(score, distance, winner);
+  const stableGameOver = (result: GameOverResult) => {
+    onGameOverRef.current?.(result);
   };
 
   useEffect(() => {

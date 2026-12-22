@@ -1,13 +1,11 @@
 import React from 'react';
-import { GameMode } from '../game/GameScene';
-import { RotateCcw, Award, Compass, Play, Sparkles } from 'lucide-react';
+import { GameMode, GameOverResult } from '../game/GameScene';
+import { Award, Compass, Play, Sparkles, Star } from 'lucide-react';
 import { SoundManager } from '../game/SoundManager';
 
 interface GameOverModalProps {
-  winner: 'player' | 'arabi';
+  result: GameOverResult;
   mode: GameMode;
-  score: number;
-  distance: number;
   highScore: number;
   isNewHigh: boolean;
   onRestart: () => void;
@@ -15,19 +13,37 @@ interface GameOverModalProps {
   onOpenModeSelect?: () => void;
 }
 
+function getWinWinAwards(result: GameOverResult): { stars: number; title: string } {
+  const { winner, dodges, maxCombo, powerUps, arabiBoost } = result;
+
+  if (winner === 'player') {
+    if (arabiBoost <= 50 || maxCombo >= 4) {
+      return { stars: 3, title: '🏆 সুপার চ্যাম্পিয়ন!' };
+    }
+    if (powerUps >= 1) {
+      return { stars: 3, title: '⚡ সুপার স্পিড হিরো!' };
+    }
+    return { stars: 2, title: '🌟 চটপটে দৌড়বিদ!' };
+  }
+
+  // Emotional Win-Win even when Baby Arabi wins!
+  if (dodges >= 3 || powerUps >= 1) {
+    return { stars: 2, title: '🌟 দারুণ জাম্পার — আরাবি খুশি!' };
+  }
+  return { stars: 1, title: '💛 আরাবির প্রিয় খেলার সাথী!' };
+}
+
 export const GameOverModal: React.FC<GameOverModalProps> = ({
-  winner,
+  result,
   mode,
-  score,
-  distance,
-  highScore,
   isNewHigh,
-  onRestart,
   onSelectModeAndRestart,
   onOpenModeSelect,
 }) => {
+  const { winner, score, distance, dodges, maxCombo } = result;
   const isPlayerWinner = winner === 'player';
   const playerName = mode === 'araf' ? 'আরাফ' : mode === 'adiba' ? 'আদিবা' : 'আনাম';
+  const { stars, title } = getWinWinAwards(result);
 
   // If Arabi wins, trigger her joyful giggle sound!
   React.useEffect(() => {
@@ -45,23 +61,42 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
         {/* Glow ambient */}
         <div
           className={`absolute -top-20 -right-20 w-44 h-44 rounded-full blur-3xl pointer-events-none ${
-            isPlayerWinner ? 'bg-emerald-500/25' : 'bg-rose-500/25'
+            isPlayerWinner ? 'bg-emerald-500/25' : 'bg-amber-500/25'
           }`}
         />
 
         {/* Winner Tag Badge */}
         <div
-          className={`mb-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs md:text-sm font-extrabold uppercase tracking-wider border shadow-lg ${
+          className={`mb-2 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full text-xs md:text-sm font-extrabold uppercase tracking-wider border shadow-lg ${
             isPlayerWinner
               ? 'bg-emerald-500/20 text-emerald-300 border-emerald-400/50 shadow-emerald-500/20'
-              : 'bg-rose-500/20 text-rose-300 border-rose-400/50 shadow-rose-500/20'
+              : 'bg-amber-500/20 text-amber-200 border-amber-400/50 shadow-amber-500/20'
           }`}
         >
           <span>{isPlayerWinner ? `🏆 বিজয়ী: ${playerName}!` : '🍼 বিজয়ী: ছোট্ট আরাবি!'}</span>
         </div>
 
+        {/* Win-Win 1-3 Star Rating */}
+        <div className="flex items-center justify-center gap-1.5 mb-2">
+          {[1, 2, 3].map((n) => (
+            <Star
+              key={n}
+              className={`w-7 h-7 transition-transform ${
+                n <= stars
+                  ? 'text-amber-400 fill-amber-400 drop-shadow-[0_0_8px_rgba(251,191,36,0.7)] scale-105'
+                  : 'text-slate-700 fill-slate-800/60'
+              }`}
+            />
+          ))}
+        </div>
+
+        {/* Fun Bengali Family Title Badge */}
+        <div className="mb-2.5 inline-block px-3 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/35 text-sky-200 text-xs font-bold">
+          {title}
+        </div>
+
         {/* Character avatar header with celebratory bounce */}
-        <div className="relative mx-auto w-32 h-32 mb-3">
+        <div className="relative mx-auto w-28 h-28 mb-2.5">
           <img
             src={
               isPlayerWinner
@@ -79,58 +114,62 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           />
           {isPlayerWinner ? (
             <div className="absolute -top-2 -right-2 bg-gradient-to-br from-amber-300 to-yellow-500 text-slate-950 rounded-full p-2 shadow-xl border-2 border-white animate-spin-slow">
-              <Sparkles className="w-6 h-6 fill-slate-950" />
+              <Sparkles className="w-5 h-5 fill-slate-950" />
             </div>
           ) : (
-            <div className="absolute -top-2 -right-2 bg-gradient-to-br from-pink-400 to-rose-500 text-white rounded-full p-2 shadow-xl border-2 border-white animate-pulse">
-              <span className="text-lg">🍼</span>
+            <div className="absolute -top-2 -right-2 bg-gradient-to-br from-pink-400 to-rose-500 text-white rounded-full p-1.5 shadow-xl border-2 border-white animate-pulse">
+              <span className="text-base">🍼</span>
             </div>
           )}
         </div>
 
         {/* Dynamic Result Title */}
-        <h2 className="text-2xl md:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 mb-1">
+        <h2 className="text-xl md:text-2xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-amber-300 via-yellow-200 to-emerald-300 mb-1">
           {isPlayerWinner
             ? `হুররে! ${playerName} জিতেছে! 🎉🏆`
-            : 'হিহিহি! আরাবি জিতে গেছে! 🍼💨'}
+            : 'হিহিহি! ছোট্ট আরাবি জিতে গেছে! 🍼💨'}
         </h2>
 
-        <p className="text-slate-300 text-xs md:text-sm mb-4 font-medium leading-relaxed">
+        <p className="text-slate-300 text-xs md:text-sm mb-3 font-medium leading-relaxed">
           {isPlayerWinner
             ? `সব খেলনা সুন্দরভাবে লাফিয়ে পার হয়ে ${playerName} দৌড়ে গিয়ে আরাবিকে জাপটে ধরেছে!`
-            : 'আরাবি ১০০% দুধ খেয়ে রকেটের মতো স্পিডে সবাইকে ফেলে পালিয়ে গেল! 😄'}
+            : `দারুণ খেলেছো ${playerName}! আরাবি ১০০% দুধ খেয়ে রকেটের মতো পালিয়ে গেল—আরেকবার চেষ্টা করো! 😄`}
         </p>
 
         {/* New High Score Badge */}
         {isNewHigh && (
-          <div className="mb-3 inline-flex items-center gap-1.5 px-4 py-1.5 rounded-full bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border border-amber-400/50 text-amber-300 text-xs md:text-sm font-bold animate-pulse">
+          <div className="mb-3 inline-flex items-center gap-1.5 px-4 py-1 rounded-full bg-gradient-to-r from-amber-500/20 to-yellow-500/20 border border-amber-400/50 text-amber-300 text-xs font-bold animate-pulse">
             <Award className="w-4 h-4 text-amber-400" />
             <span>নতুন সেরা রেকর্ড! 🏆</span>
           </div>
         )}
 
-        {/* Score & Distance Summary Card */}
-        <div className="bg-slate-900/80 rounded-2xl p-3.5 border border-slate-700/80 flex items-center justify-around mb-4">
-          <div className="flex flex-col">
-            <span className="text-xs text-slate-400 font-medium">অতিক্রান্ত দূরত্ব</span>
-            <span className="text-xl md:text-2xl font-bold text-amber-300">
-              {distance} <span className="text-xs text-amber-200">মিটার</span>
+        {/* Score, Distance & Dodge Summary Card */}
+        <div className="bg-slate-900/80 rounded-2xl p-3 border border-slate-700/80 grid grid-cols-3 gap-2 mb-4">
+          <div className="flex flex-col items-center">
+            <span className="text-[11px] text-slate-400 font-medium">দূরত্ব</span>
+            <span className="text-lg md:text-xl font-bold text-amber-300">
+              {distance} <span className="text-[10px] text-amber-200">মি.</span>
             </span>
           </div>
 
-          <div className="h-9 w-[1px] bg-slate-700" />
-
-          <div className="flex flex-col">
-            <span className="text-xs text-slate-400 font-medium">অর্জিত পয়েন্ট</span>
-            <span className="text-xl md:text-2xl font-bold text-white">
+          <div className="flex flex-col items-center border-x border-slate-700/80">
+            <span className="text-[11px] text-slate-400 font-medium">পয়েন্ট</span>
+            <span className="text-lg md:text-xl font-bold text-white">
               {score}
+            </span>
+          </div>
+
+          <div className="flex flex-col items-center">
+            <span className="text-[11px] text-slate-400 font-medium">দারুণ জাম্প</span>
+            <span className="text-lg md:text-xl font-bold text-emerald-300">
+              {dodges} {maxCombo >= 2 && <span className="text-[10px] text-amber-300">({maxCombo}x)</span>}
             </span>
           </div>
         </div>
 
         {/* Action Buttons: Play Again for Araf, Adiba, Anam */}
         <div className="flex flex-col gap-2">
-          {/* Button 1: Play as Araf */}
           <button
             onClick={() => onSelectModeAndRestart('araf')}
             className={`w-full py-2.5 px-4 rounded-xl text-white font-bold text-sm shadow-md transition-all transform active:scale-98 flex items-center justify-center gap-2 border ${
@@ -143,7 +182,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             <span>🧒 আরাফ দিয়ে খেলুন (৫ বছর)</span>
           </button>
 
-          {/* Button 2: Play as Adiba */}
           <button
             onClick={() => onSelectModeAndRestart('adiba')}
             className={`w-full py-2.5 px-4 rounded-xl text-white font-bold text-sm shadow-md transition-all transform active:scale-98 flex items-center justify-center gap-2 border ${
@@ -156,7 +194,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             <span>👧 আদিবা দিয়ে খেলুন (৯ বছর)</span>
           </button>
 
-          {/* Button 3: Play as Anam */}
           <button
             onClick={() => onSelectModeAndRestart('anam')}
             className={`w-full py-2.5 px-4 rounded-xl text-white font-bold text-sm shadow-md transition-all transform active:scale-98 flex items-center justify-center gap-2 border ${
@@ -169,7 +206,6 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
             <span>👦 আনাম দিয়ে খেলুন (১৩ বছর)</span>
           </button>
 
-          {/* Button 4: Start anew from character select banner */}
           {onOpenModeSelect && (
             <button
               onClick={onOpenModeSelect}
