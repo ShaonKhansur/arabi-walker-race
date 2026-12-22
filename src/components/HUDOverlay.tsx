@@ -115,186 +115,244 @@ export const HUDOverlay: React.FC<HUDOverlayProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between safe-area-hud md:p-6 overflow-hidden select-none font-bengali">
-      {/* Top Header Bar */}
-      <div className="flex items-center justify-between w-full gap-2">
-        {/* Left Stats: Score, Distance & High Score */}
-        <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 pointer-events-auto">
-          {/* Score & Distance Badge */}
-          <div className="glass-panel px-2.5 py-1 sm:px-4 sm:py-1.5 md:px-5 md:py-2 rounded-2xl shadow-xl flex items-center gap-2 sm:gap-3 border border-sky-400/30">
-            <div className="flex flex-col">
-              <span className="text-[10px] sm:text-xs text-sky-300 font-medium">দূরত্ব</span>
-              <span className="text-base sm:text-lg md:text-2xl font-bold text-amber-300">
-                {gameState.distance}{" "}
-                <span className="text-[10px] sm:text-xs text-amber-200">মি.</span>
-              </span>
+    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between safe-area-hud md:p-5 overflow-hidden select-none font-bengali">
+      {/* Top Zone: Header Bar + Ceiling Race Status & Translucent Speech Bubble */}
+      <div className="flex flex-col w-full gap-1.5">
+        {/* Top Header Bar */}
+        <div className="flex items-start justify-between w-full gap-2">
+          {/* Left Stats: Score, Distance & High Score */}
+          <div className="flex items-center gap-1.5 sm:gap-2 md:gap-3 pointer-events-auto">
+            {/* Score & Distance Badge */}
+            <div className="bg-slate-900/50 backdrop-blur-md px-2.5 py-1 sm:px-3.5 sm:py-1.5 md:px-4 md:py-1.5 rounded-2xl shadow-lg flex items-center gap-2 sm:gap-3 border border-sky-400/25">
+              <div className="flex flex-col">
+                <span className="text-[10px] sm:text-xs text-sky-300 font-medium">দূরত্ব</span>
+                <span className="text-base sm:text-lg md:text-2xl font-bold text-amber-300">
+                  {gameState.distance}{" "}
+                  <span className="text-[10px] sm:text-xs text-amber-200">মি.</span>
+                </span>
+              </div>
+              <div className="h-6 sm:h-7 w-[1px] bg-slate-500/40" />
+              <div className="flex flex-col">
+                <span className="text-[10px] sm:text-xs text-sky-300 font-medium">পয়েন্ট</span>
+                <span className="text-base sm:text-lg md:text-2xl font-bold text-white">
+                  {gameState.score}
+                </span>
+              </div>
+              {highScore > 0 && (
+                <>
+                  <div className="h-6 sm:h-7 w-[1px] bg-slate-500/40 hidden sm:block" />
+                  <div className="hidden sm:flex flex-col">
+                    <span className="text-[10px] sm:text-xs text-amber-400 font-medium">
+                      সেরা
+                    </span>
+                    <span className="text-base sm:text-lg md:text-xl font-bold text-amber-400">
+                      {highScore}
+                    </span>
+                  </div>
+                </>
+              )}
             </div>
-            <div className="h-6 sm:h-7 w-[1px] bg-slate-600/60" />
-            <div className="flex flex-col">
-              <span className="text-[10px] sm:text-xs text-sky-300 font-medium">পয়েন্ট</span>
-              <span className="text-base sm:text-lg md:text-2xl font-bold text-white">
-                {gameState.score}
-              </span>
-            </div>
-            {highScore > 0 && (
-              <>
-                <div className="h-6 sm:h-7 w-[1px] bg-slate-600/60 hidden sm:block" />
-                <div className="hidden sm:flex flex-col">
-                  <span className="text-[10px] sm:text-xs text-amber-400 font-medium">
-                    সেরা
-                  </span>
-                  <span className="text-base sm:text-lg md:text-xl font-bold text-amber-400">
-                    {highScore}
-                  </span>
-                </div>
-              </>
-            )}
-          </div>
 
-          {/* Player Mode Pill */}
-          <button
-            onClick={onOpenModeSelect}
-            className={`px-2.5 py-1 sm:px-3 sm:py-1.5 md:px-4 md:py-2 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all transform active:scale-95 flex items-center gap-1.5 border ${
-              activeMode === 'araf'
-                ? 'bg-gradient-to-r from-emerald-500 to-teal-600 border-emerald-300 text-white'
-                : activeMode === 'adiba'
-                ? 'bg-gradient-to-r from-pink-500 to-rose-600 border-pink-300 text-white'
-                : 'bg-gradient-to-r from-indigo-500 to-purple-600 border-indigo-300 text-white'
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span className="hidden xs:inline">
-              {activeMode === 'araf'
-                ? '🧒 আরাফ (৫)'
-                : activeMode === 'adiba'
-                ? '👧 আদিবা (৯)'
-                : '👦 আনাম (১৩)'}
-            </span>
-            <span className="xs:hidden">
-              {activeMode === 'araf' ? 'আরাফ' : activeMode === 'adiba' ? 'আদিবা' : 'আনাম'}
-            </span>
-          </button>
-
-          {/* One-Tap PWA Install Button */}
-          {isInstallable && (
+            {/* Player Mode Pill */}
             <button
-              onClick={onInstallClick}
-              className="px-2 py-1 sm:px-3 sm:py-1.5 md:px-3.5 md:py-2 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg transition-all transform active:scale-95 flex items-center gap-1 bg-gradient-to-r from-amber-500 via-orange-500 to-rose-500 text-white border border-amber-300 shadow-orange-500/25 animate-pulse"
-              title="মোবাইলে এক-ট্যাপে ইনস্টল করুন"
-            >
-              <Download className="w-3.5 h-3.5" />
-              <span className="hidden sm:inline">📲 ইনস্টল</span>
-            </button>
-          )}
-        </div>
-
-        {/* Right Actions: Fullscreen, Sound & Restart */}
-        <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
-          {/* Fullscreen Toggle */}
-          <button
-            onClick={handleToggleFullscreen}
-            aria-label="Fullscreen Toggle"
-            className="w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full glass-panel flex items-center justify-center text-white hover:bg-slate-700/60 transition active:scale-90 shadow-md border border-white/20"
-            title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ' : 'ফুলস্ক্রিন করুন'}
-          >
-            {isFullscreen ? (
-              <Minimize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
-            ) : (
-              <Maximize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
-            )}
-          </button>
-
-          <button
-            onClick={handleToggleSound}
-            aria-label="Sound Toggle"
-            className="w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full glass-panel flex items-center justify-center text-white hover:bg-slate-700/60 transition active:scale-90 shadow-md border border-white/20"
-          >
-            {isMuted ? (
-              <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-red-400" />
-            ) : (
-              <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-sky-400" />
-            )}
-          </button>
-
-          <button
-            onClick={onRestart}
-            aria-label="Restart"
-            className="w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full glass-panel flex items-center justify-center text-white hover:bg-slate-700/60 transition active:scale-90 shadow-md border border-white/20"
-          >
-            <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
-          </button>
-        </div>
-      </div>
-
-      {/* Center Zone: Live Race Status Bar + Dynamic Cartoon Speech Bubble */}
-      <div className="flex flex-col items-center gap-2 pointer-events-none">
-        {/* Live Arabi Boost & Chase Status Bar */}
-        <div className="flex items-center gap-2 flex-wrap justify-center">
-          {/* Arabi Milk Boost Progress */}
-          <div className="glass-panel px-2.5 py-1 rounded-full border border-sky-400/30 flex items-center gap-2 shadow-lg">
-            <span className="text-[11px] sm:text-xs font-bold text-sky-200">
-              🍼 আরাবি বুস্ট
-            </span>
-            <div className="w-20 sm:w-28 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
-              <div
-                className={`h-full rounded-full transition-all duration-300 ${
-                  gameState.arabiBoost >= 80
-                    ? 'bg-gradient-to-r from-rose-500 to-red-500 animate-pulse'
-                    : gameState.arabiBoost >= 50
-                    ? 'bg-gradient-to-r from-amber-400 to-orange-500'
-                    : 'bg-gradient-to-r from-cyan-400 to-sky-500'
-                }`}
-                style={{ width: `${Math.min(100, Math.max(0, gameState.arabiBoost))}%` }}
-              />
-            </div>
-            <span
-              className={`text-[11px] sm:text-xs font-extrabold tabular-nums ${
-                gameState.arabiBoost >= 80
-                  ? 'text-rose-400'
-                  : gameState.arabiBoost >= 50
-                  ? 'text-amber-300'
-                  : 'text-cyan-300'
+              onClick={onOpenModeSelect}
+              className={`px-2.5 py-1 sm:px-3 sm:py-1.5 md:px-4 md:py-2 rounded-xl text-xs sm:text-sm font-bold shadow-lg transition-all transform active:scale-95 flex items-center gap-1.5 border ${
+                activeMode === 'araf'
+                  ? 'bg-gradient-to-r from-emerald-500/85 to-teal-600/85 border-emerald-300/70 text-white'
+                  : activeMode === 'adiba'
+                  ? 'bg-gradient-to-r from-pink-500/85 to-rose-600/85 border-pink-300/70 text-white'
+                  : 'bg-gradient-to-r from-indigo-500/85 to-purple-600/85 border-indigo-300/70 text-white'
               }`}
             >
-              {gameState.arabiBoost}%
-            </span>
+              <Compass className="w-3.5 h-3.5" />
+              <span className="hidden xs:inline">
+                {activeMode === 'araf'
+                  ? '🧒 আরাফ (৫)'
+                  : activeMode === 'adiba'
+                  ? '👧 আদিবা (৯)'
+                  : '👦 আনাম (১৩)'}
+              </span>
+              <span className="xs:hidden">
+                {activeMode === 'araf' ? 'আরাফ' : activeMode === 'adiba' ? 'আদিবা' : 'আনাম'}
+              </span>
+            </button>
+
+            {/* One-Tap PWA Install Button */}
+            {isInstallable && (
+              <button
+                onClick={onInstallClick}
+                className="px-2 py-1 sm:px-3 sm:py-1.5 md:px-3.5 md:py-2 rounded-xl text-xs sm:text-sm font-extrabold shadow-lg transition-all transform active:scale-95 flex items-center gap-1 bg-gradient-to-r from-amber-500/90 via-orange-500/90 to-rose-500/90 text-white border border-amber-300/70 shadow-orange-500/25 animate-pulse"
+                title="মোবাইলে এক-ট্যাপে ইনস্টল করুন"
+              >
+                <Download className="w-3.5 h-3.5" />
+                <span className="hidden sm:inline">📲 ইনস্টল</span>
+              </button>
+            )}
           </div>
 
-          {/* Gap to Arabi */}
-          <div className="glass-panel px-2.5 py-1 rounded-full border border-emerald-400/30 flex items-center gap-1 shadow-lg">
-            <span className="text-[11px] sm:text-xs font-bold text-emerald-300">
-              🎯 বাকি: {gameState.distanceToArabi} মি.
-            </span>
+          {/* Top-Center Ceiling Area (Desktop/Landscape): Live Arabi Boost & Speech */}
+          <div className="hidden sm:flex flex-col items-center gap-1.5 flex-1 px-2 pointer-events-none">
+            <div className="flex items-center gap-1.5 flex-wrap justify-center">
+              {/* Translucent Arabi Milk Boost Pill */}
+              <div className="bg-slate-900/40 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 flex items-center gap-2 shadow-sm">
+                <span className="text-[11px] font-bold text-white drop-shadow">
+                  🍼 আরাবি বুস্ট
+                </span>
+                <div className="w-20 md:w-24 h-2 bg-slate-900/50 rounded-full overflow-hidden border border-white/15">
+                  <div
+                    className={`h-full rounded-full transition-all duration-300 ${
+                      gameState.arabiBoost >= 80
+                        ? 'bg-gradient-to-r from-rose-500 to-red-500 animate-pulse'
+                        : gameState.arabiBoost >= 50
+                        ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                        : 'bg-gradient-to-r from-cyan-400 to-sky-500'
+                    }`}
+                    style={{ width: `${Math.min(100, Math.max(0, gameState.arabiBoost))}%` }}
+                  />
+                </div>
+                <span
+                  className={`text-[11px] font-extrabold tabular-nums drop-shadow ${
+                    gameState.arabiBoost >= 80
+                      ? 'text-rose-300'
+                      : gameState.arabiBoost >= 50
+                      ? 'text-amber-200'
+                      : 'text-cyan-200'
+                  }`}
+                >
+                  {gameState.arabiBoost}%
+                </span>
+              </div>
+
+              {/* Translucent Gap Pill */}
+              <div className="bg-slate-900/40 backdrop-blur-md px-2.5 py-1 rounded-full border border-white/20 flex items-center gap-1 shadow-sm">
+                <span className="text-[11px] font-bold text-emerald-200 drop-shadow">
+                  🎯 বাকি: {gameState.distanceToArabi} মি.
+                </span>
+              </div>
+
+              {/* Translucent Speed / Combo Status Pill */}
+              {gameState.playerStatus === 'slow' && (
+                <div className="px-2.5 py-1 rounded-full bg-rose-500/65 backdrop-blur-md border border-rose-300/60 text-white text-[11px] font-extrabold shadow-sm animate-pulse">
+                  🐢 স্লো ডাউন!
+                </div>
+              )}
+              {gameState.playerStatus === 'boost' && (
+                <div className="px-2.5 py-1 rounded-full bg-amber-400/75 backdrop-blur-md border border-yellow-200/70 text-slate-950 text-[11px] font-extrabold shadow-sm">
+                  ⚡ স্পিড আপ!
+                </div>
+              )}
+              {gameState.combo >= 2 && gameState.playerStatus !== 'slow' && (
+                <div className="px-2.5 py-1 rounded-full bg-orange-500/65 backdrop-blur-md border border-yellow-200/60 text-white text-[11px] font-extrabold shadow-sm">
+                  🔥 {gameState.combo}x কম্বো
+                </div>
+              )}
+            </div>
+
+            {/* Translucent Ceiling Speech Bubble (Landscape/Desktop) */}
+            {activeSpeech && (
+              <div className="transition-all duration-300 transform scale-100 pointer-events-none z-20">
+                <div className="bg-white/60 backdrop-blur-md text-slate-900 px-3 py-1 rounded-full shadow-md border border-white/70 text-xs md:text-sm font-bold flex items-center gap-1.5">
+                  <span>
+                    {activeSpeech.character === 'arabi'
+                      ? '👶 আরাবি:'
+                      : activeSpeech.character === 'adiba'
+                      ? '👧 আদিবা:'
+                      : activeSpeech.character === 'anam'
+                      ? '👦 আনাম:'
+                      : '🧒 আরাফ:'}
+                  </span>
+                  <span>{activeSpeech.text}</span>
+                </div>
+              </div>
+            )}
           </div>
 
-          {/* Live Speed / Combo Status Pill */}
-          {gameState.playerStatus === 'slow' && (
-            <div className="px-2.5 py-1 rounded-full bg-rose-500/85 border border-rose-300 text-white text-[11px] sm:text-xs font-extrabold shadow-lg animate-pulse">
-              🐢 স্লো ডাউন!
-            </div>
-          )}
-          {gameState.playerStatus === 'boost' && (
-            <div className="px-2.5 py-1 rounded-full bg-amber-400/95 border border-yellow-200 text-slate-950 text-[11px] sm:text-xs font-extrabold shadow-lg animate-bounce">
-              ⚡ স্পিড আপ!
-            </div>
-          )}
-          {gameState.combo >= 2 && gameState.playerStatus !== 'slow' && (
-            <div className="px-2.5 py-1 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 border border-yellow-200/70 text-white text-[11px] sm:text-xs font-extrabold shadow-lg">
-              🔥 {gameState.combo}x কম্বো
-            </div>
-          )}
+          {/* Right Actions: Fullscreen, Sound & Restart */}
+          <div className="flex items-center gap-1.5 sm:gap-2 pointer-events-auto">
+            {/* Fullscreen Toggle */}
+            <button
+              onClick={handleToggleFullscreen}
+              aria-label="Fullscreen Toggle"
+              className="w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full bg-slate-900/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-slate-700/60 transition active:scale-90 shadow-md border border-white/20"
+              title={isFullscreen ? 'ফুলস্ক্রিন বন্ধ' : 'ফুলস্ক্রিন করুন'}
+            >
+              {isFullscreen ? (
+                <Minimize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-amber-400" />
+              ) : (
+                <Maximize className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-sky-400" />
+              )}
+            </button>
+
+            <button
+              onClick={handleToggleSound}
+              aria-label="Sound Toggle"
+              className="w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full bg-slate-900/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-slate-700/60 transition active:scale-90 shadow-md border border-white/20"
+            >
+              {isMuted ? (
+                <VolumeX className="w-4 h-4 sm:w-5 sm:h-5 text-red-400" />
+              ) : (
+                <Volume2 className="w-4 h-4 sm:w-5 sm:h-5 text-sky-400" />
+              )}
+            </button>
+
+            <button
+              onClick={onRestart}
+              aria-label="Restart"
+              className="w-9 h-9 sm:w-10 sm:h-10 md:w-11 md:h-11 rounded-full bg-slate-900/50 backdrop-blur-md flex items-center justify-center text-white hover:bg-slate-700/60 transition active:scale-90 shadow-md border border-white/20"
+            >
+              <RotateCcw className="w-3.5 h-3.5 sm:w-4 sm:h-4 text-emerald-400" />
+            </button>
+          </div>
         </div>
 
-        {activeSpeech && (
-          <div
-            className={`transition-all duration-300 transform scale-100 animate-bounce-soft pointer-events-none z-20 ${
-              activeSpeech.character === "arabi"
-                ? "translate-x-12 sm:translate-x-16"
-                : "-translate-x-12 sm:-translate-x-16"
-            }`}
-          >
-            <div className="relative bg-white text-slate-800 px-3 py-2 sm:px-4 sm:py-2.5 rounded-2xl shadow-2xl border-2 border-sky-400 text-xs sm:text-sm md:text-base font-bold flex items-center gap-1.5 sm:gap-2">
-              <span className="text-base sm:text-xl">
+        {/* Portrait Mobile Only: Top Translucent Status Bar & Speech Bubble right below Header */}
+        <div className="flex sm:hidden flex-col items-center gap-1.5 pointer-events-none">
+          <div className="flex items-center gap-1.5 flex-wrap justify-center">
+            <div className="bg-slate-900/45 backdrop-blur-md px-2.5 py-0.5 rounded-full border border-white/20 flex items-center gap-1.5 shadow-sm">
+              <span className="text-[10px] font-bold text-white">🍼 বুস্ট</span>
+              <div className="w-16 h-2 bg-slate-900/50 rounded-full overflow-hidden border border-white/15">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${
+                    gameState.arabiBoost >= 80
+                      ? 'bg-gradient-to-r from-rose-500 to-red-500 animate-pulse'
+                      : gameState.arabiBoost >= 50
+                      ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                      : 'bg-gradient-to-r from-cyan-400 to-sky-500'
+                  }`}
+                  style={{ width: `${Math.min(100, Math.max(0, gameState.arabiBoost))}%` }}
+                />
+              </div>
+              <span className="text-[10px] font-extrabold text-cyan-200 tabular-nums">
+                {gameState.arabiBoost}%
+              </span>
+            </div>
+
+            <div className="bg-slate-900/45 backdrop-blur-md px-2 py-0.5 rounded-full border border-white/20">
+              <span className="text-[10px] font-bold text-emerald-200">
+                🎯 {gameState.distanceToArabi} মি.
+              </span>
+            </div>
+
+            {gameState.playerStatus === 'slow' && (
+              <div className="px-2 py-0.5 rounded-full bg-rose-500/70 backdrop-blur-md text-white text-[10px] font-extrabold animate-pulse">
+                🐢 স্লো!
+              </div>
+            )}
+            {gameState.playerStatus === 'boost' && (
+              <div className="px-2 py-0.5 rounded-full bg-amber-400/80 backdrop-blur-md text-slate-950 text-[10px] font-extrabold">
+                ⚡ স্পিড!
+              </div>
+            )}
+            {gameState.combo >= 2 && gameState.playerStatus !== 'slow' && (
+              <div className="px-2 py-0.5 rounded-full bg-orange-500/70 backdrop-blur-md text-white text-[10px] font-extrabold">
+                🔥 {gameState.combo}x
+              </div>
+            )}
+          </div>
+
+          {activeSpeech && (
+            <div className="bg-white/60 backdrop-blur-md text-slate-900 px-3 py-1 rounded-full shadow-md border border-white/70 text-[11px] font-bold flex items-center gap-1">
+              <span>
                 {activeSpeech.character === 'arabi'
                   ? '👶 আরাবি:'
                   : activeSpeech.character === 'adiba'
@@ -303,11 +361,10 @@ export const HUDOverlay: React.FC<HUDOverlayProps> = ({
                   ? '👦 আনাম:'
                   : '🧒 আরাফ:'}
               </span>
-              <span className="text-slate-900">{activeSpeech.text}</span>
-              <div className="absolute -bottom-2.5 left-6 w-0 h-0 border-l-[8px] border-l-transparent border-r-[8px] border-r-transparent border-t-[10px] border-t-white" />
+              <span>{activeSpeech.text}</span>
             </div>
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
       {/* Bottom Area: Dedicated Mobile Jump Button (in portrait) or Hint Pill (in landscape) */}
