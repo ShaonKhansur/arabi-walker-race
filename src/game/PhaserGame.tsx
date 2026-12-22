@@ -33,6 +33,7 @@ export const PhaserGame: React.FC<PhaserGameProps> = ({ mode, onStateUpdate, onG
       parent: containerRef.current,
       width: 1280,
       height: 720,
+      backgroundColor: '#0f172a',
       scale: {
         mode: Phaser.Scale.FIT,
         autoCenter: Phaser.Scale.CENTER_BOTH,
@@ -47,6 +48,7 @@ export const PhaserGame: React.FC<PhaserGameProps> = ({ mode, onStateUpdate, onG
       render: {
         pixelArt: false,
         antialias: true,
+        powerPreference: 'default',
       },
       scene: [GameScene],
     };
@@ -54,18 +56,13 @@ export const PhaserGame: React.FC<PhaserGameProps> = ({ mode, onStateUpdate, onG
     const game = new Phaser.Game(config);
     gameRef.current = game;
 
-    // Start with initial mode data
+    // Attach callbacks once ready (never force-restart over an already-started scene!)
     game.events.once('ready', () => {
       const scene = game.scene.getScene('GameScene') as GameScene;
       if (scene) {
         scene.setCallbacks(stableStateUpdate, stableGameOver);
+        scene.setMode(mode);
       }
-      game.scene.start('GameScene', {
-        mode,
-        autoStart: false,
-        onStateUpdate: stableStateUpdate,
-        onGameOver: stableGameOver,
-      });
     });
 
     const handleResize = () => {
@@ -103,7 +100,7 @@ export const PhaserGame: React.FC<PhaserGameProps> = ({ mode, onStateUpdate, onG
   return (
     <div
       ref={containerRef}
-      className="w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden"
+      className="absolute inset-0 w-full h-full flex items-center justify-center bg-slate-950 overflow-hidden"
     />
   );
 };

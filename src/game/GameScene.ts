@@ -28,7 +28,7 @@ export interface GameOverResult {
 
 export class GameScene extends Phaser.Scene {
   private bg!: Phaser.GameObjects.TileSprite;
-  private floorParallax!: Phaser.GameObjects.TileSprite;
+  private floorMarkers: Phaser.GameObjects.Rectangle[] = [];
   private speedLinesContainer!: Phaser.GameObjects.Container;
   private speedLines: Phaser.GameObjects.Rectangle[] = [];
 
@@ -62,6 +62,7 @@ export class GameScene extends Phaser.Scene {
   private isGameOver: boolean = false;
   private hasNotifiedGameOver: boolean = false;
   private isGameStarted: boolean = false;
+  private isSceneReady: boolean = false;
   private isTelegraphingThrow: boolean = false;
 
   // Frame-driven state timers (never broken by tweens!)
@@ -164,6 +165,7 @@ export class GameScene extends Phaser.Scene {
     this.currentSpeed = this.baseSpeed;
     this.isGameOver = false;
     this.hasNotifiedGameOver = false;
+    this.isSceneReady = false;
     this.isTelegraphingThrow = false;
     this.stumbleTimer = 0;
     this.catchUpTimer = 0;
@@ -177,6 +179,22 @@ export class GameScene extends Phaser.Scene {
   }
 
   public preload() {
+    // Show clean loading indicator on canvas instead of a black screen on slow mobile networks
+    const { width, height } = this.scale;
+    const loadingText = this.add.text(width / 2, height / 2, 'আরাবির ওয়াকার রান লোড হচ্ছে...', {
+      fontFamily: '"Hind Siliguri", sans-serif',
+      fontSize: '26px',
+      fontStyle: 'bold',
+      color: '#7dd3fc'
+    }).setOrigin(0.5);
+
+    this.load.on('progress', (val: number) => {
+      loadingText.setText(`আরাবির ওয়াকার রান লোড হচ্ছে... ${Math.round(val * 100)}%`);
+    });
+    this.load.once('complete', () => {
+      loadingText.destroy();
+    });
+
     this.load.image('home-bg', '/assets/bg/home-bg.jpg');
 
     // 6-frame spritesheets (All facing RIGHT)
@@ -211,45 +229,33 @@ export class GameScene extends Phaser.Scene {
   }
 
   private createProceduralTextures() {
-    // 1. Sparkle Star particle texture
-    if (!this.textures.exists('sparkle-star')) {
-      const starGfx = this.make.graphics({ x: 0, y: 0 });
-      starGfx.fillStyle(0xfde047, 1);
-      starGfx.fillCircle(5, 5, 5);
-      starGfx.generateTexture('sparkle-star', 10, 10);
-      starGfx.destroy();
-    }
+    try {
+      // 1. Sparkle Star particle texture (power-of-two 16x16 for mobile WebGL safety)
+      if (!this.textures.exists('sparkle-star')) {
+        const starGfx = this.make.graphics({ x: 0, y: 0 });
+        starGfx.fillStyle(0xfde047, 1);
+        starGfx.fillCircle(8, 8, 6);
+        starGfx.generateTexture('sparkle-star', 16, 16);
+        starGfx.destroy();
+      }
 
-    // 2. Subtle foreground floor parallax planks/sheen texture
-    if (!this.textures.exists('floor-parallax-strip')) {
-      const floorGfx = this.make.graphics({ x: 0, y: 0 });
-      floorGfx.fillStyle(0xffffff, 0.06);
-      floorGfx.fillRoundedRect(10, 6, 90, 6, 3);
-      floorGfx.fillStyle(0xffffff, 0.04);
-      floorGfx.fillRoundedRect(140, 22, 110, 5, 2.5);
-      floorGfx.fillStyle(0x000000, 0.08);
-      floorGfx.fillRect(0, 0, 280, 2);
-      floorGfx.generateTexture('floor-parallax-strip', 280, 38);
-      floorGfx.destroy();
-    }
-
-    // 3. Glowing Golden Star/Turbo Power-Up texture for the Player
-    if (!this.textures.exists('item-powerup')) {
-      const g = this.make.graphics({ x: 0, y: 0 });
-      // Outer golden halo
-      g.fillStyle(0xfacc15, 0.28);
-      g.fillCircle(32, 32, 30);
-      // Inner badge circle
-      g.fillStyle(0xf59e0b, 1);
-      g.lineStyle(3, 0xfef08a, 1);
-      g.fillCircle(32, 32, 22);
-      g.strokeCircle(32, 32, 22);
-      // Lightning / Star core
-      g.fillStyle(0xffffff, 1);
-      g.fillTriangle(35, 16, 22, 34, 33, 34);
-      g.fillTriangle(29, 48, 42, 30, 31, 30);
-      g.generateTexture('item-powerup', 64, 64);
-      g.destroy();
+      // 2. Glowing Golden Star/Turbo Power-Up texture (power-of-two 64x64)
+      if (!this.textures.exists('item-powerup')) {
+        const g = this.make.graphics({ x: 0, y: 0 });
+        g.fillStyle(0xfacc15, 0.28);
+        g.fillCircle(32, 32, 30);
+        g.fillStyle(0xf59e0b, 1);
+        g.lineStyle(3, 0xfef08a, 1);
+        g.fillCircle(32, 32, 22);
+        g.strokeCircle(32, 32, 22);
+        g.fillStyle(0xffffff, 1);
+        g.fillTriangle(35, 16, 22, 34, 33, 34);
+        g.fillTriangle(29, 48, 42, 30, 31, 30);
+        g.generateTexture('item-powerup', 64, 64);
+        g.destroy();
+      }
+    } catch (err) {
+      console.warn('Procedural texture fallback:', err);
     }
   }
 
@@ -276,15 +282,26 @@ export class GameScene extends Phaser.Scene {
     // Reset camera zoom cleanly
     this.cameras.main.setZoom(1);
 
-    // 1. Scrolling background + faster foreground floor parallax strip
+    // 1. Scrolling background + lightweight foreground floor parallax markers (WebGL-safe on all mobile GPUs)
+    this.cameras.main.setBackgroundColor('#0f172a');
     this.bg = this.add.tileSprite(0, 0, width, height, 'home-bg');
     this.bg.setOrigin(0, 0);
     this.bg.setDisplaySize(width, height);
 
     this.floorY = height - 75; // 645 on 720 canvas
 
-    this.floorParallax = this.add.tileSprite(0, this.floorY + 2, width, 44, 'floor-parallax-strip');
-    this.floorParallax.setOrigin(0, 0);
+    this.floorMarkers = [];
+    for (let i = 0; i < 6; i++) {
+      const marker = this.add.rectangle(
+        i * 260 + 60,
+        this.floorY + 18 + (i % 2) * 14,
+        95,
+        5,
+        0xffffff,
+        0.09
+      );
+      this.floorMarkers.push(marker);
+    }
 
     // 2. Speed Lines overlay (visible during ⚡ Speed Up / Turbo Sprint!)
     this.speedLinesContainer = this.add.container(0, 0);
@@ -485,6 +502,8 @@ export class GameScene extends Phaser.Scene {
       emitting: false
     });
 
+    this.isSceneReady = true;
+
     // Start active gameplay if requested, otherwise pause idle until player taps Start!
     if (this.isGameStarted) {
       this.startActiveGameplay();
@@ -523,6 +542,8 @@ export class GameScene extends Phaser.Scene {
   public startGame() {
     if (this.isGameOver) return;
     this.isGameStarted = true;
+    // If preload/create hasn't finished yet on mobile, create() will auto-start once ready!
+    if (!this.isSceneReady) return;
     this.physics.resume();
     if (this.player?.anims) this.player.anims.resume();
     if (this.arabi?.anims) this.arabi.anims.resume();
@@ -531,6 +552,7 @@ export class GameScene extends Phaser.Scene {
 
   public pauseGame() {
     this.isGameStarted = false;
+    if (!this.isSceneReady) return;
     this.physics.pause();
     if (this.player?.anims) this.player.anims.pause();
     if (this.arabi?.anims) this.arabi.anims.pause();
@@ -543,6 +565,7 @@ export class GameScene extends Phaser.Scene {
   public resumeGame() {
     if (this.isGameOver) return;
     this.isGameStarted = true;
+    if (!this.isSceneReady) return;
     this.physics.resume();
     if (this.player?.anims) this.player.anims.resume();
     if (this.arabi?.anims) this.arabi.anims.resume();
@@ -597,7 +620,7 @@ export class GameScene extends Phaser.Scene {
   }
 
   public playerJump() {
-    if (!this.isGameStarted || this.isGameOver) return;
+    if (!this.isSceneReady || !this.isGameStarted || this.isGameOver) return;
 
     // Debounce accidental double-firing within 70ms
     const now = this.time.now;
@@ -1148,9 +1171,14 @@ export class GameScene extends Phaser.Scene {
       }
     }
 
-    // 1. Parallax Scrolling (Background + Faster Foreground Floor)
+    // 1. Parallax Scrolling (Background + Faster Foreground Floor Markers)
     this.bg.tilePositionX += this.currentSpeed * deltaSec * 0.68;
-    this.floorParallax.tilePositionX += this.currentSpeed * deltaSec * 1.15;
+    for (const marker of this.floorMarkers) {
+      marker.x -= this.currentSpeed * deltaSec * 1.15;
+      if (marker.x < -60) {
+        marker.x = width + 60;
+      }
+    }
 
     // 1b. Dynamic Speed Lines during Speed Up / Turbo Sprint
     const targetLinesAlpha = this.catchUpTimer > 0 ? 0.85 : 0;
@@ -1389,7 +1417,7 @@ export class GameScene extends Phaser.Scene {
     this.baseSpeed = cfg.baseSpeed;
     this.currentSpeed = this.baseSpeed;
 
-    if (this.player) {
+    if (this.isSceneReady && this.player) {
       const sheet =
         mode === 'araf'
           ? 'araf-sheet'
