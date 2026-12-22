@@ -38,20 +38,26 @@ export const App: React.FC = () => {
   const [gameState, setGameState] = useState<GameStateUpdate>({
     score: 0,
     distance: 0,
-    distanceToArabi: 15,
+    distanceToArabi: 20,
     arabiBoost: 0,
+    combo: 0,
+    playerStatus: 'normal',
     mode: 'araf',
     speech: null,
   });
 
   const gameRef = useRef<Phaser.Game | null>(null);
+  const highScoreRef = useRef<number>(0);
+  const modeBeforeModalRef = useRef<GameMode>('araf');
 
   // Load high score from localStorage
   useEffect(() => {
     try {
       const saved = localStorage.getItem('arabi_walker_high_score');
       if (saved) {
-        setHighScore(parseInt(saved, 10));
+        const parsed = parseInt(saved, 10);
+        setHighScore(parsed);
+        highScoreRef.current = parsed;
       }
     } catch {
       // localStorage may fail in private mode
@@ -63,7 +69,8 @@ export const App: React.FC = () => {
     setLastDistance(finalDistance);
     setGameOverWinner(winner);
 
-    if (finalScore > highScore) {
+    if (finalScore > highScoreRef.current) {
+      highScoreRef.current = finalScore;
       setHighScore(finalScore);
       setIsNewHigh(true);
       try {
@@ -101,12 +108,17 @@ export const App: React.FC = () => {
   const handleStartGame = () => {
     setIsGameOverModalOpen(false);
     setIsModeModalOpen(false);
+    const wasStarted = hasGameStarted;
     setHasGameStarted(true);
     if (gameRef.current) {
       const scene = gameRef.current.scene.getScene('GameScene') as GameScene;
       if (scene) {
-        if (!hasGameStarted) {
+        if (!wasStarted) {
           scene.startGame();
+        } else if (mode !== modeBeforeModalRef.current) {
+          // Player switched character mid-game -> start fresh round with new character
+          scene.setMode(mode);
+          scene.restartGame(true);
         } else {
           scene.resumeGame();
         }
@@ -153,6 +165,7 @@ export const App: React.FC = () => {
   };
 
   const handleOpenModeSelect = () => {
+    modeBeforeModalRef.current = mode;
     setIsModeModalOpen(true);
     if (gameRef.current) {
       const scene = gameRef.current.scene.getScene('GameScene') as GameScene;
@@ -242,6 +255,13 @@ export const App: React.FC = () => {
           onSelectModeAndRestart={handleSelectModeAndRestart}
           onOpenModeSelect={() => {
             setIsGameOverModalOpen(false);
+            setHasGameStarted(false);
+            if (gameRef.current) {
+              const scene = gameRef.current.scene.getScene('GameScene') as GameScene;
+              if (scene) {
+                scene.restartGame(false);
+              }
+            }
             setIsModeModalOpen(true);
           }}
         />

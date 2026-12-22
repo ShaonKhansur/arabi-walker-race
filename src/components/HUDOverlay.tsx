@@ -226,8 +226,65 @@ export const HUDOverlay: React.FC<HUDOverlayProps> = ({
         </div>
       </div>
 
-      {/* Center Zone: Dynamic Cartoon Speech Bubble */}
+      {/* Center Zone: Live Race Status Bar + Dynamic Cartoon Speech Bubble */}
       <div className="flex flex-col items-center gap-2 pointer-events-none">
+        {/* Live Arabi Boost & Chase Status Bar */}
+        <div className="flex items-center gap-2 flex-wrap justify-center">
+          {/* Arabi Milk Boost Progress */}
+          <div className="glass-panel px-2.5 py-1 rounded-full border border-sky-400/30 flex items-center gap-2 shadow-lg">
+            <span className="text-[11px] sm:text-xs font-bold text-sky-200">
+              🍼 আরাবি বুস্ট
+            </span>
+            <div className="w-20 sm:w-28 h-2.5 bg-slate-800 rounded-full overflow-hidden border border-slate-700">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${
+                  gameState.arabiBoost >= 80
+                    ? 'bg-gradient-to-r from-rose-500 to-red-500 animate-pulse'
+                    : gameState.arabiBoost >= 50
+                    ? 'bg-gradient-to-r from-amber-400 to-orange-500'
+                    : 'bg-gradient-to-r from-cyan-400 to-sky-500'
+                }`}
+                style={{ width: `${Math.min(100, Math.max(0, gameState.arabiBoost))}%` }}
+              />
+            </div>
+            <span
+              className={`text-[11px] sm:text-xs font-extrabold tabular-nums ${
+                gameState.arabiBoost >= 80
+                  ? 'text-rose-400'
+                  : gameState.arabiBoost >= 50
+                  ? 'text-amber-300'
+                  : 'text-cyan-300'
+              }`}
+            >
+              {gameState.arabiBoost}%
+            </span>
+          </div>
+
+          {/* Gap to Arabi */}
+          <div className="glass-panel px-2.5 py-1 rounded-full border border-emerald-400/30 flex items-center gap-1 shadow-lg">
+            <span className="text-[11px] sm:text-xs font-bold text-emerald-300">
+              🎯 বাকি: {gameState.distanceToArabi} মি.
+            </span>
+          </div>
+
+          {/* Live Speed / Combo Status Pill */}
+          {gameState.playerStatus === 'slow' && (
+            <div className="px-2.5 py-1 rounded-full bg-rose-500/85 border border-rose-300 text-white text-[11px] sm:text-xs font-extrabold shadow-lg animate-pulse">
+              🐢 স্লো ডাউন!
+            </div>
+          )}
+          {gameState.playerStatus === 'boost' && (
+            <div className="px-2.5 py-1 rounded-full bg-amber-400/95 border border-yellow-200 text-slate-950 text-[11px] sm:text-xs font-extrabold shadow-lg animate-bounce">
+              ⚡ স্পিড আপ!
+            </div>
+          )}
+          {gameState.combo >= 2 && gameState.playerStatus !== 'slow' && (
+            <div className="px-2.5 py-1 rounded-full bg-gradient-to-r from-orange-500 to-amber-500 border border-yellow-200/70 text-white text-[11px] sm:text-xs font-extrabold shadow-lg">
+              🔥 {gameState.combo}x কম্বো
+            </div>
+          )}
+        </div>
+
         {activeSpeech && (
           <div
             className={`transition-all duration-300 transform scale-100 animate-bounce-soft pointer-events-none z-20 ${
