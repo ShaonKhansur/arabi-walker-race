@@ -115,7 +115,7 @@ export const HUDOverlay: React.FC<HUDOverlayProps> = ({
   };
 
   return (
-    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between p-2.5 sm:p-3 md:p-6 overflow-hidden select-none font-bengali">
+    <div className="absolute inset-0 pointer-events-none flex flex-col justify-between safe-area-hud md:p-6 overflow-hidden select-none font-bengali">
       {/* Top Header Bar */}
       <div className="flex items-center justify-between w-full gap-2">
         {/* Left Stats: Score, Distance & High Score */}

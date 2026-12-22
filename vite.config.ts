@@ -15,9 +15,9 @@ export default defineConfig({
         description: "আরাবি ওয়াকার নিয়ে ছুটছে, আর আরাফ, আদিবা ও আনাম তাকে ধরার চেষ্টা করছে!",
         theme_color: '#0284c7',
         background_color: '#0f172a',
-        display: 'fullscreen',
+        display: 'standalone',
         display_override: ['fullscreen', 'standalone', 'minimal-ui'],
-        orientation: 'landscape',
+        orientation: 'any',
         start_url: '/',
         scope: '/',
         id: '/',
@@ -52,7 +52,10 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,png,jpg,jpeg,svg,woff2,json,wav}'],
-        navigateFallback: '/index.html'
+        navigateFallback: '/index.html',
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
       }
     })
   ],

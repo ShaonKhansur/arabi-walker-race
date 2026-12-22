@@ -8,6 +8,7 @@ import { GameOverModal } from './components/GameOverModal';
 import { OrientationPrompt } from './components/OrientationPrompt';
 import { IOSInstallModal } from './components/IOSInstallModal';
 import { InAppBrowserGuideModal } from './components/InAppBrowserGuideModal';
+import { PWAUpdateBanner } from './components/PWAUpdateBanner';
 import { SoundManager } from './game/SoundManager';
 import { usePWAInstall } from './hooks/usePWAInstall';
 
@@ -293,6 +294,9 @@ export const App: React.FC = () => {
         isIOS={isIOS}
         browserName={inAppBrowserName}
       />
+
+      {/* Live PWA Auto-Update Banner */}
+      <PWAUpdateBanner />
     </div>
   );
 };
